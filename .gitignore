@@ -44,3 +44,10 @@ Thumbs.db
 # Model cache
 .cache/
 modelscope/
+
+# Secrets
+.env
+
+# Runtime artifacts
+logs/
+.pytest_cache/

@@ -7,7 +7,8 @@
 正文顶部插入「## 📝 摘要」区块。原内容完整保留。
 
 用法：
-    export DEEPSEEK_API_KEY=***
+    # 密钥优先 Kimi，回退 DeepSeek（二者至少配一个）
+    export KIMI_API_KEY=***   # 或 export DEEPSEEK_API_KEY=***
     python enrich.py 某篇笔记.md                 # 就地增强
     python enrich.py ./vault/外部输入/           # 批量增强目录下所有 .md
     python enrich.py 某篇.md --output ./out       # 不改原文件，写到 out/
@@ -21,7 +22,10 @@ import os
 import re
 import json
 import argparse
-import urllib.request
+
+sys.path.insert(0, os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools"))
+import llm_client  # noqa: E402  统一 LLM 层（Kimi 优先 → DeepSeek 回退）
 
 
 SYSTEM_PROMPT = """你是知识管理助手。把一篇采集来的内容提炼成可快速消化的元信息。
@@ -31,7 +35,8 @@ SYSTEM_PROMPT = """你是知识管理助手。把一篇采集来的内容提炼�
   "points": ["要点，3-5条，每条≤30字"],
   "domain": "领域，如 AI / 商业 / 科技 / 内容创作",
   "tags": ["3-6个标签，不带#"],
-  "worth": "一句话：值不值得深读、对谁有用"
+  "worth": "一句话：值不值得深读、对谁有用",
+  "learn_cost": "一句话：大概多久能学会/上手/装好，如「10分钟看懂」「半天能跑通」「需持续练习」"
 }
 用中文。"""
 
@@ -76,6 +81,8 @@ def build_summary_block(data):
         lines.append("")
     if data.get("worth"):
         lines += [f"**值得深读？** {data['worth']}", ""]
+    if data.get("learn_cost"):
+        lines += [f"**⏱️ 预计耗时** {data['learn_cost']}", ""]
     if data.get("tags"):
         lines += ["**标签**：" + " ".join(f"#{t}" for t in data["tags"]), ""]
     return "\n".join(lines)
@@ -110,29 +117,22 @@ def enrich_text(text, data):
     return f"---\n{inject_frontmatter(fm, extra)}\n---\n\n{new_body}"
 
 
-def call_deepseek(content, api_key):
-    payload = json.dumps({
-        "model": "deepseek-chat",
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": f"提炼这篇内容：\n\n{content}"},
-        ],
-        "temperature": 0.3,
-        "response_format": {"type": "json_object"},
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.deepseek.com/v1/chat/completions", data=payload,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        data = json.loads(resp.read())
-    raw = data["choices"][0]["message"]["content"].strip()
+def call_llm(content):
+    """通过统一 LLM 层提炼元信息（Kimi 优先，DeepSeek 回退），返回 dict。"""
+    raw = llm_client.chat(
+        SYSTEM_PROMPT,
+        f"提炼这篇内容：\n\n{content}",
+        temperature=0.3,
+        timeout=120,
+        response_format={"type": "json_object"},
+    ).strip()
     m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", raw, re.DOTALL)
     if m:
         raw = m.group(1)
     return json.loads(raw)
 
 
-def enrich_file(path, api_key, out_dir, force):
+def enrich_file(path, out_dir, force):
     with open(path, encoding="utf-8") as f:
         text = f.read()
     if already_enriched(text) and not force:
@@ -142,7 +142,7 @@ def enrich_file(path, api_key, out_dir, force):
     if len(body.strip()) < 20:
         print(f"  ⏭️  跳过（内容过短）：{os.path.basename(path)}", file=sys.stderr)
         return False
-    data = call_deepseek(body[:12000], api_key)
+    data = call_llm(body[:12000])
     new_text = enrich_text(text, data)
     target = os.path.join(out_dir, os.path.basename(path)) if out_dir else path
     if out_dir:
@@ -161,9 +161,8 @@ def main():
     parser.add_argument("--force", action="store_true", help="已加工过的也重新加工")
     args = parser.parse_args()
 
-    api_key = os.environ.get("DEEPSEEK_API_KEY")
-    if not api_key:
-        print("❌ 缺少 DEEPSEEK_API_KEY 环境变量", file=sys.stderr)
+    if not (os.environ.get("KIMI_API_KEY") or os.environ.get("DEEPSEEK_API_KEY")):
+        print("❌ 缺少 LLM 密钥：请设置 KIMI_API_KEY 或 DEEPSEEK_API_KEY", file=sys.stderr)
         sys.exit(1)
 
     if os.path.isdir(args.path):
@@ -181,7 +180,7 @@ def main():
     done = 0
     for p in sorted(files):
         try:
-            if enrich_file(p, api_key, args.output, args.force):
+            if enrich_file(p, args.output, args.force):
                 done += 1
         except Exception as e:
             print(f"  ⚠️  失败 {os.path.basename(p)}：{e}", file=sys.stderr)
