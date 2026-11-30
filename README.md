@@ -1,3 +1,13 @@
+> 🍴 **本仓库为二次开发（fork）**
+> 上游项目：[chubbyguan/chubbyskills](https://github.com/chubbyguan/chubbyskills)（MIT 开源，作者 @chubbyguan）。
+> 张宇翔（[zaixuepy](https://github.com/zaixuepy)）在上游基础上二次开发，**新增自研模块**：
+> - `tools/pipeline/` 统一采集入口（采集 → 加工 → 入库，一条命令）
+> - `content-enrich` 内容加工（摘要 / 要点 / 标签 / 价值判断）
+> - 深度蒸馏（`auto_distill.py`，每日定时蒸馏）
+> - 每日资讯日报（`daily-digest`）
+>
+> 上游版权与 MIT 许可保持不变（见 [LICENSE](./LICENSE)）。
+
 <div align="center">
 
 **中文** · [English](./README.en.md)

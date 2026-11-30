@@ -1,3 +1,13 @@
+> 🍴 **Fork — second-party development notice**
+> Upstream: [chubbyguan/chubbyskills](https://github.com/chubbyguan/chubbyskills) (MIT, by @chubbyguan).
+> Zhang Yuxiang ([zaixuepy](https://github.com/zaixuepy)) builds on top of it, adding original modules:
+> - `tools/pipeline/` — unified ingest entry (collect → enrich → vault, one command)
+> - `content-enrich` — summarization / keypoints / tags / value judgment
+> - Deep distillation (`auto_distill.py`, scheduled daily)
+> - Daily news digest (`daily-digest`)
+>
+> Upstream copyright & MIT license remain unchanged (see [LICENSE](./LICENSE)).
+
 <div align="center">
 
 [中文](./README.md) · **English**
